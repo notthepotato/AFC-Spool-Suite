@@ -1,0 +1,298 @@
+/* AFC Neon - a KlipperScreen theme from AFC Spool Suite
+ * Colors between the markers are rewritten by install.sh from your settings
+ * (afc_suite/klipperscreen.conf); edit them there, not here. */
+
+/* AFC-NEON-COLORS-BEGIN */
+@define-color neon_bg #07080d;
+@define-color neon_surface #0f1220;
+@define-color neon_surface2 #171b30;
+@define-color neon_accent #00f0ff;
+@define-color neon_accent2 #ff2bd6;
+@define-color neon_accent3 #b14dff;
+@define-color neon_accent4 #39ff88;
+@define-color neon_warn #ffb300;
+@define-color neon_error #ff3355;
+@define-color neon_text #e6f7ff;
+@define-color neon_dim #7f8aa3;
+/* AFC-NEON-COLORS-END */
+
+* {
+    color: @neon_text;
+    font-family: RobotoMedium;
+}
+
+junction,
+list row,
+treeview.view,
+window {
+    background-color: @neon_bg;
+}
+
+button {
+    background-color: @neon_bg;
+}
+
+button:active {
+    background-color: @neon_surface2;
+}
+
+.button_active {
+    border: .1em solid @neon_accent;
+    background-color: @neon_surface2;
+    box-shadow: 0 0 .5em alpha(@neon_accent, 0.55);
+    border-radius: .4em;
+}
+
+/* The four button families KlipperScreen uses on menus and panels */
+button.color1,
+button.color2,
+button.color3,
+button.color4 {
+    background-color: @neon_surface;
+    border-radius: .45em;
+    border-style: solid;
+    border-width: .08em .08em .18em .08em;
+    padding-top: 0.45em;
+    padding-bottom: 0.45em;
+    margin: .15em;
+}
+
+button.color1 { border-color: alpha(@neon_accent, 0.35) alpha(@neon_accent, 0.35) @neon_accent alpha(@neon_accent, 0.35); }
+button.color2 { border-color: alpha(@neon_accent2, 0.35) alpha(@neon_accent2, 0.35) @neon_accent2 alpha(@neon_accent2, 0.35); }
+button.color3 { border-color: alpha(@neon_accent3, 0.35) alpha(@neon_accent3, 0.35) @neon_accent3 alpha(@neon_accent3, 0.35); }
+button.color4 { border-color: alpha(@neon_accent4, 0.35) alpha(@neon_accent4, 0.35) @neon_accent4 alpha(@neon_accent4, 0.35); }
+
+button.color1:focus, button.color1:hover { box-shadow: 0 0 .6em alpha(@neon_accent, 0.6); }
+button.color2:focus, button.color2:hover { box-shadow: 0 0 .6em alpha(@neon_accent2, 0.6); }
+button.color3:focus, button.color3:hover { box-shadow: 0 0 .6em alpha(@neon_accent3, 0.6); }
+button.color4:focus, button.color4:hover { box-shadow: 0 0 .6em alpha(@neon_accent4, 0.6); }
+
+button.color1:active,
+button.color2:active,
+button.color3:active,
+button.color4:active,
+button.update:active,
+button.invalid:active,
+.dialog button:active {
+    background-color: @neon_surface2;
+    margin-top: .3em;
+}
+
+button:focus,
+button.update:focus,
+button.invalid:focus,
+.dialog button:focus {
+    background-color: @neon_surface2;
+}
+
+.active image,
+button.update {
+    color: @neon_accent;
+    background-color: @neon_bg;
+    border: .1em solid @neon_accent;
+    border-radius: .5em;
+    box-shadow: 0 0 .5em alpha(@neon_accent, 0.5);
+}
+
+button.invalid {
+    color: @neon_warn;
+    background-color: @neon_bg;
+    border: .1em solid @neon_warn;
+    border-radius: .5em;
+}
+
+menu,
+menuitem,
+combobox button,
+combobox menuitem {
+    background-color: @neon_surface;
+    border-color: @neon_bg;
+}
+
+treeview.view check,
+switch {
+    background-color: @neon_surface2;
+    border: .08em solid alpha(@neon_accent, 0.4);
+}
+
+treeview.view check:checked,
+switch:checked {
+    background-color: alpha(@neon_accent, 0.35);
+    box-shadow: 0 0 .4em alpha(@neon_accent, 0.6);
+}
+
+switch slider {
+    background-color: @neon_text;
+}
+
+treeview.view check:checked {
+    -gtk-icon-source: url("./styles/afc-neon/images/complete.svg");
+}
+
+label {
+    color: @neon_text;
+}
+
+trough {
+    background-color: @neon_surface;
+    color: @neon_text;
+}
+
+trough highlight,
+trough progress {
+    background-color: @neon_accent;
+    box-shadow: 0 0 .4em alpha(@neon_accent, 0.7);
+    color: @neon_bg;
+}
+
+scale-mark {
+    color: @neon_dim;
+}
+
+scrollbar,
+scrollbar button,
+scrollbar trough {
+    background-color: @neon_bg;
+}
+
+scrollbar slider {
+    background-color: alpha(@neon_accent, 0.35);
+}
+
+textview .time {
+    color: @neon_dim;
+}
+
+.active_device {
+    background-color: @neon_surface2;
+}
+
+.dialog {
+    border: 0;
+    background-color: @neon_bg;
+}
+
+.dialog button {
+    background-color: @neon_surface;
+    border-radius: .35em;
+}
+
+.dialog-error { border-bottom-color: @neon_error; }
+.dialog-warning { border-bottom-color: @neon_warn; }
+.dialog-info { border-bottom-color: @neon_accent3; }
+.dialog-default { border-bottom-color: @neon_accent2; }
+.dialog-secondary { border-bottom-color: @neon_accent2; }
+.dialog-primary { border-bottom-color: @neon_accent; }
+
+.horizontal_togglebuttons {
+    border: .1em solid alpha(@neon_accent, 0.35);
+    background-color: @neon_surface;
+}
+
+.horizontal_togglebuttons_active {
+    background-color: alpha(@neon_accent, 0.25);
+    box-shadow: inset 0 0 .4em alpha(@neon_accent, 0.6);
+}
+
+.fan_slider {
+    color: @neon_text;
+}
+
+.message_popup {
+    border-bottom-color: @neon_accent;
+}
+
+.message_popup_echo,
+.message_popup_echo button {
+    background-color: #063b2a;
+}
+
+.message_popup_warning,
+.message_popup_warning button {
+    background-color: #5a3a00;
+}
+
+.message_popup_error,
+.message_popup_error button {
+    background-color: #5c0f1e;
+}
+
+.numpad_key {
+    border: .08em solid alpha(@neon_accent, 0.3);
+    background-color: @neon_surface;
+}
+
+.printing-status,
+.printing-progress-text {
+    color: @neon_text;
+}
+
+.printing-status-label {
+    color: @neon_dim;
+}
+
+.message {
+    border-color: @neon_error;
+    color: @neon_text;
+    background-color: #5c0f1e;
+}
+
+.message button {
+    background-color: @neon_text;
+    color: @neon_bg;
+}
+
+.keyboard_pad {
+    background-color: #030306;
+}
+
+/* ---- AFC Spool Suite panel ------------------------------------------- */
+.afcs-tile {
+    background-color: @neon_surface;
+    border: .1em solid alpha(@neon_accent, 0.25);
+    border-radius: .7em;
+    padding: .3em;
+    margin: .25em;
+}
+
+.afcs-tile:active {
+    background-color: @neon_surface2;
+}
+
+.afcs-tile-tool {
+    border-color: @neon_accent;
+    box-shadow: 0 0 .7em alpha(@neon_accent, 0.65), inset 0 0 .5em alpha(@neon_accent, 0.25);
+}
+
+.afcs-tile-finishing {
+    border-color: @neon_warn;
+    box-shadow: 0 0 .7em alpha(@neon_warn, 0.6);
+}
+
+.afcs-tile-empty {
+    border-style: dashed;
+    border-color: alpha(@neon_dim, 0.5);
+    opacity: 0.6;
+}
+
+.afcs-badge {
+    border-radius: .4em;
+    padding: 0 .45em;
+    font-size: .8em;
+}
+
+.afcs-badge-tool  { background-color: alpha(@neon_accent, 0.25); color: @neon_accent; }
+.afcs-badge-ready { background-color: alpha(@neon_accent4, 0.2); color: @neon_accent4; }
+.afcs-badge-empty { background-color: alpha(@neon_dim, 0.2); color: @neon_dim; }
+.afcs-badge-warn  { background-color: alpha(@neon_warn, 0.2); color: @neon_warn; }
+.afcs-badge-error { background-color: alpha(@neon_error, 0.25); color: @neon_error; }
+
+.afcs-dim,
+.afcs-info-key {
+    color: @neon_dim;
+}
+
+.afcs-status {
+    color: @neon_accent;
+    padding: .15em .5em;
+}
