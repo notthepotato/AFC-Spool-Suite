@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Installer: the Moonraker update entry now uses `managed_services: klipper`. Listing
+  `KlipperScreen` there made Moonraker show an "invalid value" warning. Re-run
+  `./install.sh` to fix an existing install.
+
 ## 0.1.0 - 2026-12-06
 
 First release.

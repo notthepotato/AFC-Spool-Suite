@@ -94,7 +94,8 @@ def test_install_rerun_uninstall(home):
     moon = (cfg / "moonraker.conf").read_text()
     assert "[update_manager fluidd]" in moon and "[update_manager afc-spool-suite]" in moon
     assert "primary_branch: main" in moon
-    assert "managed_services: klipper KlipperScreen" in moon
+    assert "managed_services: klipper\n" in moon
+    assert "KlipperScreen" not in moon.split("[update_manager afc-spool-suite]")[1]
     assert "led_use_filament_color: True" in (cfg / "AFC" / "AFC.cfg").read_text()
     suite_cfg = (cfg / "afc_suite" / "afc_suite.cfg").read_text()
     assert "print_start_check_action: prompt" in suite_cfg

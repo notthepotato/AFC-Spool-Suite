@@ -72,6 +72,8 @@ Other ways to run it:
 
 After installing, the suite appears in Fluidd/Mainsail's **Software Updates** list, so you update
 it like everything else.
+Moonraker restarts Klipper after an update; restart KlipperScreen yourself (Fluidd's power
+menu → Services, or reboot) so the screen picks up panel changes.
 
 ## Using it
 

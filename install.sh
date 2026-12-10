@@ -510,7 +510,8 @@ install_update_manager() {
         warn "This copy was not cloned with git, so it cannot update itself. Clone it from GitHub instead."
         return
     fi
-    [ "$INSTALL_KS_PANEL" = 1 ] && [ $HAVE_KS = 1 ] && services="klipper KlipperScreen"
+    # Moonraker only accepts this entry's own name, klipper or moonraker here, so
+    # KlipperScreen is restarted by hand (or by a reboot) after an update.
     backup_file "$MOONRAKER_CONF"
     $CFGTOOL remove-section "$MOONRAKER_CONF" "update_manager afc-spool-suite"
     local block; block=$(mktemp)
