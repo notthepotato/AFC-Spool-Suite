@@ -973,6 +973,7 @@ class AFCSuite:
                 return
             spools = result.get("response", result) if isinstance(result, dict) else result
             if not isinstance(spools, list):
+                self.picking_since = None
                 self._info("Spoolman returned no spool list (is [spoolman] set up in "
                            "moonraker.conf?)")
                 return
