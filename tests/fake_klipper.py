@@ -352,6 +352,9 @@ class FakeAFC:
         self.tool_cmds = {}
         self.spoolman = "http://spoolman:7912"
         self.error_state = False
+        self.in_toolchange = False
+        self.number_of_toolchanges = 0
+        self.current_toolchange = -1
 
     @property
     def current(self):

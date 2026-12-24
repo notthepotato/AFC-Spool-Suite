@@ -427,3 +427,108 @@ def test_automatic_safety_limit_uses_filament_path(rig):
     rig.reactor.advance(0.5)
     assert "lane1" not in suite.tails
     assert names(rig.afc.log, "stock_pause")
+
+
+def test_tool_change_while_finishing_a_spool(rig):
+    """AFC pulls the filament out of the toolhead to change color: that isn't the end of it arriving."""
+    rig.build()
+    lane = empty_spool(rig)
+    rig.afc.in_toolchange = True            # T1: AFC cuts, retracts, and loads another lane
+    lane.extruder_obj.tool_start_state = False
+    rig.reactor.advance(0.5)
+    rig.reactor.advance(0.5)
+    assert not names(rig.afc.log, "CHANGE_TOOL"), "a second tool change started inside AFC's"
+    assert "pause" not in rig.afc.log
+
+    # AFC finishes the change: the other color prints on, and lane1's spool isn't followed any more.
+    lane.tool_loaded = False
+    rig.afc.lanes["lane2"].tool_loaded = True
+    rig.afc.in_toolchange = False
+    lane.extruder_obj.tool_start_state = True
+    for _ in range(4):
+        rig.toolhead.e += 5000      # far past the safety limit
+        rig.reactor.advance(0.5)
+    assert not names(rig.afc.log, "CHANGE_TOOL") and not names(rig.afc.log, "stock_pause")
+    assert any("Load a new spool into lane1" in m for m in rig.gcode.info)
+
+
+def test_more_colors_to_come_uses_afcs_own_switch(rig):
+    suite = rig.build()
+    rig.afc.number_of_toolchanges, rig.afc.current_toolchange = 40, 12
+    empty_spool(rig)
+    assert not suite.tails
+    assert names(rig.afc.log, "stock_infinite") == [("stock_infinite", "lane1", "lane3")]   # with the automatic backup
+
+
+def test_last_color_still_finishes_the_spool(rig):
+    suite = rig.build()
+    rig.afc.number_of_toolchanges, rig.afc.current_toolchange = 40, 40
+    empty_spool(rig)
+    assert "lane1" in suite.tails
+
+
+def test_several_tools_without_afcs_count(rig):
+    suite = rig.build()
+    suite.print_tools = {"T1", "T2"}
+    empty_spool(rig)
+    assert not suite.tails
+
+
+def test_new_spool_in_the_lane_that_ran_out(rig):
+    """The obvious thing to do after a runout: put a new spool in the same lane."""
+    suite = rig.build(backup_auto="off", spool_prompt=False)
+    lane = empty_spool(rig)
+    tail_reaches_toolhead(rig, lane)
+    assert "LANE=lane1" not in "\n".join(rig.gcode.prompts())
+    rig.afc.function.printing, rig.printer.objects["print_stats"].state = False, "paused"
+    rig.gcode.raw.clear()
+    rig.reactor.advance(1.0)
+    assert not rig.gcode.prompts()                         # nothing new to say yet
+    lane.prep_state, lane._load, lane.status, lane.material = True, True, "Loaded", "ABS"
+    rig.reactor.advance(1.0)
+    assert "AFC_SUITE_RESUME_WITH LANE=lane1" in "\n".join(rig.gcode.prompts())
+    rig.gcode.raw.clear()
+    rig.reactor.advance(1.0)
+    assert not rig.gcode.prompts()                         # asked once, not every second
+    rig.gcode.run("AFC_SUITE_RESUME_WITH LANE=lane1")
+    change = names(rig.afc.log, "CHANGE_TOOL")
+    assert change[0][1] == "lane1" and change[0][2] == 80 + 60
+    assert not names(rig.afc.log, "script")                # no mapping to move
+    assert suite.awaiting_lane is None
+
+
+def test_failed_load_can_be_tried_again(rig):
+    suite = rig.build(backup_auto="off")
+    lane = empty_spool(rig)
+    tail_reaches_toolhead(rig, lane)
+    change = rig.afc.CHANGE_TOOL
+    rig.afc.CHANGE_TOOL = lambda *a, **k: None             # it jams: the lane doesn't end up loaded
+    rig.gcode.run("AFC_SUITE_RESUME_WITH LANE=lane2")
+    assert suite.awaiting_lane == "lane1"
+    rig.afc.CHANGE_TOOL = change
+    rig.gcode.run("AFC_SUITE_RESUME_WITH LANE=lane2")
+    assert suite.awaiting_lane is None and rig.afc.current == "lane2"
+
+
+def test_spool_question_comes_before_the_resume_question(rig):
+    suite = rig.build(backup_auto="off")
+    rig.reactor.advance(1.0)
+    lane = empty_spool(rig)
+    tail_reaches_toolhead(rig, lane)
+    rig.afc.function.printing, rig.printer.objects["print_stats"].state = False, "paused"
+    rig.reactor.advance(1.0)
+    rig.requests.clear()
+    rig.gcode.raw.clear()
+    lane.prep_state, lane._load, lane.status = True, True, "Loaded"
+    for _ in range(6):
+        rig.reactor.advance(1.0)
+    assert len(rig.requests) == 1                          # asked Spoolman for the list...
+    rig.requests[0][1]["callback"]([{"id": 5, "filament": {"material": "ABS"}}], None)
+    for _ in range(3):
+        rig.reactor.advance(1.0)
+    prompts = "\n".join(rig.gcode.prompts())
+    assert "SPOOL_ID=5" in prompts and "RESUME_WITH" not in prompts   # ... and that question stays up
+    rig.gcode.run("AFC_SUITE_ASSIGN LANE=lane1 SPOOL_ID=5")
+    rig.reactor.advance(1.0)
+    assert "AFC_SUITE_RESUME_WITH LANE=lane1" in "\n".join(rig.gcode.prompts())
+    assert suite.awaiting_lane == "lane1"

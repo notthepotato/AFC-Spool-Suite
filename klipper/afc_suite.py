@@ -282,6 +282,8 @@ class AFCSuite:
         self.status_cache = {"lanes": {}}
         self._prompt_open = False
         self.awaiting_lane = None
+        self.awaiting_offered = set()   # lanes its prompt already shows
+        self.picking_since = None       # the "which spool is it?" question is open
         self.recent_swaps = {}
 
         self.printer.register_event_handler("klippy:ready", self._handle_ready)
@@ -607,6 +609,8 @@ class AFCSuite:
         has_tool, tool = self._tool_sensor(lane)
         tail = self.tails.get(lane.name)
 
+        if tail is not None and self._in_toolchange():
+            return True  # AFC pulled the filament out of the sensor itself
         if tail is not None:
             if tail.swapping or tail.swap_at_e is not None:
                 return True  # already switching, or printing the last few mm
@@ -640,8 +644,25 @@ class AFCSuite:
 
         if self.no_backup_action == "afc" and self.resolve_backup(lane) is None:
             return False
+        if self._tool_changes_ahead():
+            self._info("%s spool is empty. This print still changes filament, so AFC switches "
+                       "the normal way instead of finishing the spool." % lane.name)
+            return False
         self._start_tail(lane)
         return True
+
+    def _in_toolchange(self):
+        return bool(getattr(self.afc, "in_toolchange", False))
+
+    def _tool_changes_ahead(self):
+        """Does this print still change lanes after this point?
+
+        AFC can only pull the filament back out for that while the lane's gears
+        still hold it, so an empty spool can't be finished then."""
+        total = getattr(self.afc, "number_of_toolchanges", 0) or 0
+        if total > 0:
+            return (getattr(self.afc, "current_toolchange", 0) or 0) < total
+        return len(self.print_tools) > 1
 
     def _start_tail(self, lane):
         tail = TailState(lane.name, self._e_pos(), self.reactor.monotonic())
@@ -672,6 +693,17 @@ class AFCSuite:
         tail = self.tails.get(lane_name)
         lane = self._lane(lane_name)
         if tail is None or lane is None or tail.swapping:
+            return self.reactor.NEVER
+        if self._in_toolchange():
+            # AFC is moving filament itself: an empty toolhead sensor doesn't mean
+            # that the end of the filament got there.
+            return eventtime + TAIL_POLL_INTERVAL
+        current = self._current_lane_name()
+        if current is not None and current != lane_name:
+            self._info("The print changed from %s to %s before %s's last filament was used. "
+                       "Load a new spool into %s before it's needed again."
+                       % (lane_name, current, lane_name, lane_name))
+            self._end_tail(lane)
             return self.reactor.NEVER
         if not self._is_printing() and not self._is_paused():
             self._debug("print ended while finishing %s" % lane_name)
@@ -803,6 +835,13 @@ class AFCSuite:
             return 0.0
 
     def _do_swap(self, lane, gcmd):
+        if self._in_toolchange():
+            # The print changed tools just now: _tail_timer sorts it out.
+            tail = self.tails.get(lane.name)
+            if tail is not None:
+                tail.swapping, tail.swap_at_e, tail.timer = False, None, None
+                self._ensure_tail_timer(tail)
+            return
         self.recent_swaps[lane.name] = self.reactor.monotonic()
         tail = self.tails.get(lane.name)
         consumed = tail.consumed(self._e_pos()) if tail else 0.0
@@ -844,6 +883,11 @@ class AFCSuite:
         if not loaded or (not was_error and getattr(afc, "error_state", False)):
             self._info("Loading %s failed - fix the error, then resume." % new.name)
             return False
+        if new is empty:  # a new spool in the same lane: nothing to move over
+            if resume:
+                afc.restore_pos()
+                afc.error.pause_resume.send_resume_command()
+            return True
         try:
             afc.run_script("AFC_SWAP_MAPPING FROM=%s TO=%s" % (empty.name, new.name),
                            gcmd=gcmd)
@@ -870,10 +914,13 @@ class AFCSuite:
 
     def _no_backup_prompt(self, lane):
         buttons = []
+        self.awaiting_offered = self._loaded_lanes()
         for other in self.afc.lanes.values():
-            if other is lane or not self._lane_loaded(other):
+            if other.name not in self.awaiting_offered:
                 continue
             label = "%s %s" % (other.name, other.material or "")
+            if other is lane:
+                label = "%s (the new spool)" % lane.name
             buttons.append((label, "AFC_SUITE_RESUME_WITH LANE=%s" % other.name, "primary"))
         self._show_prompt(
             "%s ran out" % lane.name,
@@ -910,10 +957,12 @@ class AFCSuite:
     def _close_prompt(self):
         self._raw("// action:prompt_end")
         self._prompt_open = False
+        self.picking_since = None
 
     def _spool_menu(self, lane, page=0, reason=None):
         def done(result, error):
             if error:
+                self.picking_since = None
                 self._info("Could not load spools from Spoolman: %s" % error)
                 return
             spools = result.get("response", result) if isinstance(result, dict) else result
@@ -1065,12 +1114,38 @@ class AFCSuite:
         try:
             if self.active:
                 self._watch_inserts(eventtime)
+                self._watch_awaiting()
                 self._watch_low_weight()
                 self._watch_print_state()
                 self._update_status_cache()
         except Exception:
             logging.exception("afc_suite: poll failed")
         return eventtime + POLL_INTERVAL
+
+    def _loaded_lanes(self):
+        return {lane.name for lane in self.afc.lanes.values() if self._lane_loaded(lane)}
+
+    def _watch_awaiting(self):
+        """After a runout without a backup: offer lanes as they get loaded."""
+        lane = self._lane(self.awaiting_lane)
+        if lane is None:
+            return
+        if self._current_lane_name() is not None:
+            self.awaiting_lane = None   # loaded some other way
+            return
+        if self._is_printing():
+            return
+        loaded = self._loaded_lanes()
+        if loaded - self.awaiting_offered:
+            # The "which spool is it?" question comes first. (Closing it with the X in
+            # Fluidd isn't reported, so don't wait for an answer forever.)
+            if self.spool_prompt and loaded - self.awaiting_offered - self.prompted_lanes:
+                return
+            if (self.picking_since is not None
+                    and self.reactor.monotonic() - self.picking_since < 120.0):
+                return
+            self._no_backup_prompt(lane)
+        self.awaiting_offered &= loaded
 
     def _watch_inserts(self, eventtime):
         if not self.spool_prompt:
@@ -1105,6 +1180,7 @@ class AFCSuite:
                 continue
             if getattr(self.afc, "spoolman", None) in (None, False, ""):
                 continue  # Spoolman is not configured in AFC
+            self.picking_since = eventtime
             self._spool_menu(lane, 0, "New spool in %s - which one is it?" % lane.name)
 
     def _watch_low_weight(self):
@@ -1142,6 +1218,7 @@ class AFCSuite:
             if (previous in ("printing", "paused")
                     and state in ("complete", "cancelled", "error", "standby")):
                 self.print_tools = set()
+                self.awaiting_lane = None
                 for name in list(self.tails):
                     lane = self._lane(name)
                     if lane is not None:
@@ -1361,12 +1438,10 @@ class AFCSuite:
         empty = self._lane(gcmd.get("EMPTY", self.awaiting_lane))
         if empty is None:
             raise gcmd.error("No lane is waiting for a replacement (use EMPTY=<lane>)")
-        if empty is new:
-            raise gcmd.error("Pick a different lane than the one that ran out")
         self._close_prompt()
-        self.awaiting_lane = None
         if not self._load_replacement(empty, new, gcmd, resume=False):
             return
+        self.awaiting_lane = None
         gcmd.respond_info("%s loaded in place of %s. Press RESUME to continue the print."
                           % (new.name, empty.name))
         self._show_prompt("%s loaded" % new.name,

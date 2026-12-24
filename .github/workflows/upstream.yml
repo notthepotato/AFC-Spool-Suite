@@ -1,0 +1,27 @@
+name: Still fits AFC and KlipperScreen
+
+# Every Monday: does the newest AFC-Klipper-Add-On and KlipperScreen code still have everything the
+# suite uses? GitHub emails you if this fails, before an update turns the suite off on a printer.
+on:
+  schedule:
+    - cron: "23 14 * * 1"
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ArmoredTurtle/AFC-Klipper-Add-On
+          path: upstream/afc
+      - uses: actions/checkout@v4
+        with:
+          repository: KlipperScreen/KlipperScreen
+          path: upstream/klipperscreen
+      - run: python3 scripts/check_upstream.py upstream/afc upstream/klipperscreen

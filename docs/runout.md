@@ -31,7 +31,8 @@ When the end reaches the pre-extruder toolhead sensor, the suite:
 With no backup lane, it pauses after step 2 the way AFC does: your PAUSE macro parks the
 toolhead off the print. A pop-up lists the loaded lanes. Load a spool anywhere and tap it; the
 lane loads, pushes the leftover through and purges, and the tool mapping moves. Then press
-RESUME.
+RESUME. A new spool in the lane that ran out works too: the pop-up comes back with that lane once
+AFC has loaded it.
 
 Don't put a new spool into the lane that just ran out until the switch has happened. Its old
 filament is still being printed until then. If you do, the suite keeps finishing the old filament
@@ -56,6 +57,12 @@ can't turn into one color. `AFC_SUITE_SET_BACKUP LANE=lane1 BACKUP=NONE` turns a
 for one lane, and `BACKUP=AUTO` turns it back on. This choice survives restarts.
 
 ## Requirements and limits
+
+- **Prints with several colors.** To change color, AFC pulls the filament back out of the toolhead,
+  and it can only do that while the lane's gears still hold it. So while a print still has color
+  changes ahead, an empty spool is switched AFC's normal way (cut, pull back, load the backup lane),
+  with the suite's automatic backup lane. After the last color change, or in a single-color print,
+  the spool is finished.
 
 - **The filament end must come free from the spool.** If it's knotted or glued into the spool's
   hole, the prep sensor never empties. Most users snip the end out of the hole when loading a
