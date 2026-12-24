@@ -129,3 +129,26 @@ def test_settings_file_drives_options(home):
     assert "tailout: False" in suite_cfg and "print_start_check: False" in suite_cfg
     css = (home / "KlipperScreen" / "styles" / "afc-neon" / "style.css").read_text()
     assert "@define-color neon_accent #39ff88;" in css
+
+
+def test_color_scheme_menu(home):
+    """The questions, answered through a pipe: 7 parts and 5 Klipper settings come first."""
+    conf = home / "printer_data" / "config" / "afc_suite" / "suite.conf"
+
+    def menu(*answers):
+        env = dict(os.environ, HOME=str(home), AFCS_ALLOW_ROOT="1",
+                   MOONRAKER_URL="http://127.0.0.1:9")
+        text = "\n" * 12 + "".join(a + "\n" for a in answers)
+        result = subprocess.run(["bash", "install.sh", "--no-restart"], env=env, input=text,
+                                cwd=str(home / "AFC-Spool-Suite"), capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return conf.read_text()
+
+    saved = menu("3", "")  # matrix
+    assert "NEON_PRESET=matrix" in saved and 'FLUIDD_COLOR="#39ff88"' in saved
+    saved = menu("5", "#112233", "", "#010203", "")  # custom
+    assert 'NEON_ACCENT="#112233"' in saved and 'FLUIDD_COLOR="#112233"' in saved
+    saved = menu("", "", "", "", "")  # keep everything
+    assert 'NEON_ACCENT="#112233"' in saved and 'NEON_BG="#010203"' in saved
+    conf.write_text(saved.replace('FLUIDD_COLOR="#112233"', 'FLUIDD_COLOR="#abcdef"'))
+    assert 'FLUIDD_COLOR="#abcdef"' in menu("1", "")

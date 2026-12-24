@@ -316,7 +316,7 @@ detect() {
 
 # ---------------------------------------------------------------- menus
 interactive_menu() {
-    local chosen
+    local chosen old_accent="$NEON_ACCENT"
     chosen=$(ask_checklist "Pick what to install (space to toggle, enter to confirm):" \
         klipper "Klipper module: finish-the-spool runout, backups, prompts, checks" \
             $([ "$INSTALL_KLIPPER" = 1 ] && echo ON || echo OFF) \
@@ -369,7 +369,7 @@ interactive_menu() {
             outrun "Orange + blue on dark violet" \
             custom "Pick your own accent colors")
         if [ "$preset" = custom ]; then
-            apply_palette cyan_magenta
+            [ "$NEON_PRESET" = custom ] || apply_palette cyan_magenta
             NEON_ACCENT=$(ask_input "Main accent color (#RRGGBB):" "$NEON_ACCENT")
             NEON_ACCENT2=$(ask_input "Second accent color (#RRGGBB):" "$NEON_ACCENT2")
             NEON_BG=$(ask_input "Background color (#RRGGBB):" "$NEON_BG")
@@ -381,7 +381,8 @@ interactive_menu() {
         NEON_GLOW=$(ask_choice "Icon glow on the touchscreen:" "$NEON_GLOW" \
             0.6 "Soft glow" 1.2 "Strong glow" 0 "No glow")
     fi
-    [ -z "$FLUIDD_COLOR" ] && FLUIDD_COLOR="$NEON_ACCENT"
+    # Fluidd follows the scheme, unless suite.conf gives it a color of its own
+    if [ -z "$FLUIDD_COLOR" ] || [ "$FLUIDD_COLOR" = "$old_accent" ]; then FLUIDD_COLOR="$NEON_ACCENT"; fi
 }
 
 # ------------------------------------------------------------ components

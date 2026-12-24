@@ -38,6 +38,7 @@ import urllib.request
 VERSION = "0.1.0"
 APP_NAME = "AFC Spool Suite - PrusaSlicer sync"
 MARKER = "afc_spool_suite"
+DEFAULT_NAME_FORMAT = "AFC {T} - {material} {color_name}"
 CHECKSUM_PREFIX = "# MD5 checksum "
 
 # When there is no preset of a material, start from the closest one.
@@ -552,9 +553,10 @@ class Plan:
         return "\n".join(lines)
 
 
-def make_plan(prusa, tools, printer_preset=None, name_format="AFC {T} - {material} {color_name}",
+def make_plan(prusa, tools, printer_preset=None, name_format=None,
               base_map=None, set_colours=True, log=print):
     plan = Plan()
+    name_format = name_format or DEFAULT_NAME_FORMAT
     base_map = {k.upper(): v for k, v in (base_map or {}).items()}
     presets = prusa.user_presets("filament")
     generated = set()

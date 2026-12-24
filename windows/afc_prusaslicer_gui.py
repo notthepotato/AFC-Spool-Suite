@@ -107,7 +107,7 @@ class App:
         self.preset_box.grid(row=1, column=1, sticky="we", **pad)
         ttk.Label(ps, text="Preset names").grid(row=2, column=0, sticky="w", **pad)
         self.name_format = tk.StringVar(
-            value=self.settings.get("name_format", "AFC {T} - {material} {color_name}"))
+            value=self.settings.get("name_format", core.DEFAULT_NAME_FORMAT))
         ttk.Entry(ps, textvariable=self.name_format).grid(row=2, column=1, sticky="we", **pad)
         ttk.Label(ps, text="{T} {material} {color_name} {vendor} {name} {lane} {spool}",
                   style="Dim.TLabel").grid(row=2, column=2, sticky="w", **pad)
@@ -278,6 +278,21 @@ class App:
         self.plan = plan
         self.events.put(("call", self._show_plan))
 
+    def _fresh_plan(self):
+        """Plan again right before writing: the choices in the window, and PrusaSlicer's own
+        files, may have changed since the lanes were read."""
+        self._save()
+        self._load_prusa()
+        if self.prusa is None:
+            messagebox.showerror(core.APP_NAME, "PrusaSlicer's settings folder was not found.")
+            return False
+        try:
+            self._replan()
+        except Exception as e:
+            self.log("Error: %s" % e)
+            return False
+        return True
+
     def _swatch(self, hexval):
         img = tk.PhotoImage(width=16, height=16)
         img.put(hexval or "#808080", to=(0, 0, 16, 16))
@@ -326,12 +341,13 @@ class App:
     def sync(self):
         if self.plan is None:
             return
-        self._save()
         if core.prusaslicer_running():
             messagebox.showwarning(
                 core.APP_NAME, "Close PrusaSlicer first.\n\nIt rewrites its settings when it "
                 "closes, which would undo the sync. Or use 'Export bundle…' and import it "
                 "with File > Import > Import Config Bundle.")
+            return
+        if not self._fresh_plan():
             return
         launch = self.launch.get()
 
@@ -349,7 +365,7 @@ class App:
         self._thread(work)
 
     def bundle(self):
-        if self.plan is None:
+        if self.plan is None or not self._fresh_plan():
             return
         path = filedialog.asksaveasfilename(defaultextension=".ini",
                                             initialfile="AFC lanes bundle.ini",

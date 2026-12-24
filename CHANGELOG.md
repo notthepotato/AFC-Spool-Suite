@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Filament check: a lane that another color of the same print needs no longer counts as the backup, a
+  spare lane isn't counted twice for two colors, tools that share a lane are added up, and the lane left
+  in the toolhead by the last print can count as a backup.
+- Fixed: with `print_start_check: False`, a lane needed for another color could be picked as the backup.
+- PrusaSlicer sync: changing the printer preset, names or colors option after "Read lanes" now counts, and
+  changes you made in PrusaSlicer in between are no longer undone. An empty name format works.
+- Installer: Fluidd's accent color follows the color scheme you pick, and re-running it keeps custom colors.
+- KlipperScreen: going back while the spools load no longer brings the list up anyway.
 - Fixed: checking another file with `AFC_SUITE_CHECK_PRINT` during a print made the suite forget which
   lanes that print uses, so a lane needed for another color could be picked as the backup.
 - Fixed: a print cancelled right after starting could still be paused by the filament check.

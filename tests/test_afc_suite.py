@@ -574,3 +574,40 @@ def test_print_check_with_only_a_total(rig):
     assert suite.print_tools == {"T1", "T2"} and suite.last_check.startswith("ok")
     metadata({"filament_weight_total": 99999.0}, None)
     assert suite.print_tools == {"T0"} and not suite.last_check.startswith("ok")
+
+
+def test_print_check_does_not_borrow_from_lanes_the_print_needs(rig):
+    suite = rig.build(backup_auto="material")
+    # T2 (lane1, 899 g) is short, and T0 and T3 are the only other ABS lanes
+    problems, _, _ = suite.evaluate_requirements([100, 0, 1200, 50])
+    assert any(p.startswith("T2 (lane1)") for p in problems)
+
+
+def test_print_check_counts_a_spare_lane_once(rig):
+    suite = rig.build(backup_auto="material", print_start_margin=0)
+    rig.afc.lanes["lane2"].material = "ABS"
+    # T1 and T2 are each 200 g short; the spare lanes hold 300 g together
+    rig.afc.lanes["lane4"].weight = 100
+    rig.afc.lanes["lane3"].weight = 200
+    problems, _, _ = suite.evaluate_requirements([0, 1073, 1099, 0])
+    assert len(problems) == 1
+
+
+def test_print_check_adds_up_tools_on_one_lane(rig):
+    suite = rig.build(backup_auto="off")
+    rig.afc.tool_cmds["T1"] = "lane1"
+    problems, _, _ = suite.evaluate_requirements([0, 500, 500, 0])
+    assert len(problems) == 1 and "T1+T2 (lane1)" in problems[0]
+
+
+def test_print_check_can_back_up_on_the_lane_in_the_toolhead(rig):
+    suite = rig.build(backup_auto="material")
+    problems, notes, _ = suite.evaluate_requirements([1200, 0, 0, 0])  # lane1 is in the toolhead
+    assert not problems and any("lane1" in n for n in notes)
+
+
+def test_used_tools_are_known_with_the_check_off(rig):
+    suite = rig.build(print_start_check=False)
+    start_print(rig)({"filament_weights": [99999, 5]}, None)
+    assert suite.print_tools == {"T0", "T1"}
+    assert suite.last_check == ""

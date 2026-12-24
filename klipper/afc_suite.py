@@ -525,25 +525,31 @@ class AFCSuite:
     # ------------------------------------------------------------------
     # Backup lane selection
     # ------------------------------------------------------------------
-    def resolve_backup(self, lane, exclude=()):
-        """Lane object to switch to when `lane` runs out, or None."""
+    def resolve_backup(self, lane, exclude=(), used_tools=None):
+        """Lane object to switch to when `lane` runs out, or None.
+
+        used_tools: plan ahead for a print that uses these tools, instead of
+        looking at the one that's running."""
         manual = self._lane(getattr(lane, "runout_lane", None))
         if manual is not None and manual is not lane and self._lane_loaded(manual):
             return manual
         if self.backup_auto == "off" or self._no_auto_backup(lane):
             return None
-        return self._auto_backup(lane, exclude)
+        return self._auto_backup(lane, exclude, used_tools)
 
-    def _auto_backup(self, lane, exclude=()):
+    def _auto_backup(self, lane, exclude=(), used_tools=None):
         want_mat = _norm_material(getattr(lane, "material", ""))
-        busy_tools = set(self.print_tools) - set(_lane_maps(lane))
+        ahead = used_tools is not None
+        busy_tools = set(used_tools if ahead else self.print_tools) - set(_lane_maps(lane))
         candidates = []
         for other in self.afc.lanes.values():
             if other is lane or other.name in exclude:
                 continue
             if getattr(other, "extruder_obj", None) is not getattr(lane, "extruder_obj", None):
                 continue
-            if not self._lane_loaded(other) or getattr(other, "tool_loaded", False):
+            if not self._lane_loaded(other):
+                continue
+            if getattr(other, "tool_loaded", False) and not ahead:
                 continue
             if busy_tools.intersection(_lane_maps(other)):
                 continue  # another colour in this print uses that lane
@@ -1227,8 +1233,11 @@ class AFCSuite:
         if previous in (None, "printing", "paused"):
             return  # resumed, or module started mid-print
         filename = status.get("filename")
-        if filename and self.print_check:
-            self._check_file(filename, self.print_check_action, starting=True)
+        if filename:
+            # Also with the check switched off: backup lanes have to stay clear of
+            # the lanes this print uses.
+            self._check_file(filename, self.print_check_action if self.print_check else None,
+                             starting=True)
 
     def _still_printing(self, filename):
         try:
@@ -1241,6 +1250,9 @@ class AFCSuite:
         def done(result, error):
             if starting and not self._still_printing(filename):
                 return  # cancelled before Moonraker answered: nothing left to pause
+            if (error or not isinstance(result, dict)) and action is None:
+                self._debug("no metadata for %s (%s)" % (filename, error))
+                return
             if error or not isinstance(result, dict):
                 self._info("Print check skipped: no metadata for %s (%s)" % (filename, error))
                 return
@@ -1255,6 +1267,7 @@ class AFCSuite:
         problems, notes, used = [], [], set()
         tool_cmds = getattr(self.afc, "tool_cmds", {}) or {}
         margin = 1.0 + self.print_check_margin / 100.0
+        lanes = {}      # lane name -> [lane, its tools, grams they need together]
         for index, grams in enumerate(weights or []):
             try:
                 grams = float(grams)
@@ -1268,6 +1281,12 @@ class AFCSuite:
             if lane is None:
                 problems.append("%s needs %.0f g but is not mapped to a lane." % (tool, grams))
                 continue
+            entry = lanes.setdefault(lane.name, [lane, [], 0.0])
+            entry[1].append(tool)
+            entry[2] += grams
+        taken = {}      # lane name -> grams of it that already back up another lane
+        for lane, tools, grams in lanes.values():
+            tool = "+".join(tools)
             if not self._lane_loaded(lane):
                 problems.append("%s (%s) needs %.0f g but the lane is empty."
                                 % (tool, lane.name, grams))
@@ -1283,15 +1302,18 @@ class AFCSuite:
             if self.print_check_use_backup:
                 seen = {lane.name}
                 cur = lane
-                while True:
-                    nxt = self.resolve_backup(cur, exclude=seen)
+                while have + extra < need:
+                    nxt = self.resolve_backup(cur, exclude=seen, used_tools=used)
                     if nxt is None or nxt.name in seen:
                         break
                     seen.add(nxt.name)
                     chain.append(nxt.name)
-                    extra += float(getattr(nxt, "weight", 0) or 0)
+                    left = max(0.0, float(getattr(nxt, "weight", 0) or 0) - taken.get(nxt.name, 0.0))
+                    part = min(left, need - have - extra)
+                    taken[nxt.name] = taken.get(nxt.name, 0.0) + part
+                    extra += part
                     cur = nxt
-            if have + extra >= need:
+            if have + extra >= need - 0.001:
                 notes.append("%s (%s) has %.0f g of %.0f g needed; it will continue on %s."
                              % (tool, lane.name, have, grams, ", ".join(chain)))
             else:
@@ -1322,6 +1344,8 @@ class AFCSuite:
                          % filename)
         if starting:   # checking some other file by hand says nothing about the print that's running
             self.print_tools = used
+        if action is None:
+            return
         for note in notes:
             self._info(note)
         if not problems:

@@ -142,3 +142,26 @@ def test_sync_refused_while_prusaslicer_runs(gui, monkeypatch):
     app.sync()
     assert mb.shown and "Close PrusaSlicer" in mb.shown[0][1]
     assert not any(f.startswith("AFC") for f in os.listdir(str(prusa_dir / "filament")))
+
+
+def test_changes_after_reading_the_lanes_count(gui):
+    app, core, mb, prusa_dir = gui
+    app.read_lanes()
+    pump(app)
+    # Meanwhile: another name format here, and a setting saved in PrusaSlicer
+    app.name_format.set("Lane {T}")
+    printer = prusa_dir / "printer" / "Voron 4T.ini"
+    printer.write_text(printer.read_text() + "z_offset = 0.123\n")
+    app.sync()
+    pump(app)
+    app._pump()
+    assert "Lane T1.ini" in os.listdir(str(prusa_dir / "filament"))
+    assert "z_offset = 0.123" in printer.read_text()
+
+
+def test_empty_name_format(gui):
+    app, core, mb, prusa_dir = gui
+    app.name_format.set("")
+    app.read_lanes()
+    pump(app)
+    assert app.plan.filaments[1][2] == "AFC T1 - ASA Black"

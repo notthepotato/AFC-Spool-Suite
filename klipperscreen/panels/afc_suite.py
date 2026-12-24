@@ -642,6 +642,8 @@ class Panel(ScreenPanel):
             name, spools))
 
     def _spools_loaded(self, name, spools):
+        if self.current_lane != name or self.stack.get_visible_child_name() != "choice":
+            return False  # went back while they were loading
         if spools is None:
             self._choice_page(_("Could not load spools from Spoolman"), [])
             return False
