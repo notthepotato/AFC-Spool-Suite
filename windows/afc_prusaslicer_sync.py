@@ -475,7 +475,7 @@ def pick_base(material, presets, base_map, generated_names):
     for name, path in candidates.items():
         try:
             ini = IniFile(path)
-        except OSError:
+        except (OSError, ValueError):  # unreadable, or not UTF-8
             continue
         if ini.get("filament_notes", "").find(MARKER) >= 0:
             continue
@@ -562,7 +562,7 @@ def make_plan(prusa, tools, printer_preset=None, name_format="AFC {T} - {materia
         try:
             if MARKER in IniFile(path).get("filament_notes", ""):
                 generated.add(name)
-        except OSError:
+        except (OSError, ValueError):
             pass
 
     printer_preset = printer_preset or prusa.selected("printer")
@@ -578,6 +578,8 @@ def make_plan(prusa, tools, printer_preset=None, name_format="AFC {T} - {materia
                              "colors are left alone." % printer_preset)
 
     new_names = set()
+    # Names of your own presets, which must never be written over. Windows ignores upper/lower case.
+    own_names = {n.lower() for n in presets if n not in generated}
     for tool in tools:
         info = describe(tool)
         if extruders is not None and info["tool"] >= extruders:
@@ -593,7 +595,9 @@ def make_plan(prusa, tools, printer_preset=None, name_format="AFC {T} - {materia
             raise RuntimeError("No filament presets found in %s. Create at least one "
                                "filament preset in PrusaSlicer first." % prusa.dir)
         name = preset_name(info, name_format)
-        if name in new_names:
+        if name.lower() in own_names:
+            name += " (AFC)"
+        if name.lower() in {n.lower() for n in new_names} | own_names:
             name = "%s (T%d)" % (name, info["tool"])
         new_names.add(name)
         ini = build_filament(IniFile(presets[base]), info, name)
@@ -602,7 +606,8 @@ def make_plan(prusa, tools, printer_preset=None, name_format="AFC {T} - {materia
         key = "filament" if info["tool"] == 0 else "filament_%d" % info["tool"]
         plan.selection[key] = name
 
-    plan.stale = [presets[n] for n in generated if n not in new_names]
+    kept = {n.lower() for n in new_names}
+    plan.stale = [presets[n] for n in generated if n.lower() not in kept]
 
     if set_colours and plan.printer_ini is not None and extruders:
         current = (plan.printer_ini.get("extruder_colour", "") or "").split(";")

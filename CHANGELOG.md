@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fixed: checking another file with `AFC_SUITE_CHECK_PRINT` during a print made the suite forget which
+  lanes that print uses, so a lane needed for another color could be picked as the backup.
+- Fixed: a print cancelled right after starting could still be paused by the filament check.
+- Filament check for files that only give the total weight: it's counted for the tool that's really used
+  instead of T0, and files with several tools no longer cause a false alarm.
+- PrusaSlicer sync never writes over a filament preset of your own, whatever the name format, and skips
+  presets it can't read instead of stopping.
 - Fixed: in a print with several colors, a color change while the last filament of an empty spool
   was still printing could start a second tool change in the middle of AFC's. Prints with color
   changes ahead now switch AFC's normal way.

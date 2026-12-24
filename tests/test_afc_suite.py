@@ -532,3 +532,45 @@ def test_spool_question_comes_before_the_resume_question(rig):
     rig.reactor.advance(1.0)
     assert "AFC_SUITE_RESUME_WITH LANE=lane1" in "\n".join(rig.gcode.prompts())
     assert suite.awaiting_lane == "lane1"
+
+
+def start_print(rig, name="benchy.gcode"):
+    """Start a print. Returns the callback that hands over Moonraker's metadata."""
+    stats = rig.printer.objects["print_stats"]
+    stats.state = "standby"
+    rig.reactor.advance(1.0)
+    rig.requests.clear()
+    stats.state, stats.filename = "printing", name
+    rig.reactor.advance(1.0)
+    return rig.requests[0][1]["callback"]
+
+
+def test_checking_another_file_leaves_the_running_print_alone(rig):
+    suite = rig.build()
+    start_print(rig)({"filament_weights": [0, 5, 5]}, None)
+    assert suite.print_tools == {"T1", "T2"}
+    rig.requests.clear()
+    suite._check_file("other.gcode", "notify")
+    rig.requests[0][1]["callback"]({"filament_weights": [5]}, None)
+    assert suite.print_tools == {"T1", "T2"}
+
+
+def test_late_metadata_does_not_pause_a_cancelled_print(rig):
+    suite = rig.build()
+    metadata = start_print(rig)
+    rig.printer.objects["print_stats"].state = "cancelled"
+    suite.last_check = ""
+    metadata({"filament_weights": [99999]}, None)
+    assert suite.last_check == ""
+
+
+def test_print_check_with_only_a_total(rig):
+    suite = rig.build(backup_auto="off")
+    metadata = start_print(rig)
+    metadata({"filament_weight_total": 10.0, "referenced_tools": [2]}, None)
+    assert suite.print_tools == {"T2"} and suite.last_check.startswith("ok")
+    # Several tools and one total: no telling which tool needs what, so no false alarm either
+    metadata({"filament_weight_total": 99999.0, "referenced_tools": [1, 2]}, None)
+    assert suite.print_tools == {"T1", "T2"} and suite.last_check.startswith("ok")
+    metadata({"filament_weight_total": 99999.0}, None)
+    assert suite.print_tools == {"T0"} and not suite.last_check.startswith("ok")

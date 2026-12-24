@@ -92,3 +92,21 @@ def test_color_names():
     assert core.color_name("#26A269") == "Green"
     assert core.color_name("1a5fb4") == "Blue"
     assert core.color_name(None) == ""
+
+
+def test_never_writes_over_your_own_preset(prusa_dir, moonraker):
+    prusa = core.PrusaConfig(str(prusa_dir))
+    own = prusa_dir / "filament" / "abs green.ini"      # Windows: the same file as "ABS Green.ini"
+    own.write_text("filament_type = ABS\nmax_fan_speed = 7\n", encoding="utf-8")
+    (prusa_dir / "filament" / "Old one.ini").write_bytes(b"filament_vendor = Caf\xe9\n")   # not UTF-8
+    tools = core.read_printer(core.Moonraker(moonraker), log=lambda m: None)
+    fmt = "{material} {color_name}"
+    plan = core.make_plan(prusa, tools, name_format=fmt, log=lambda m: None)
+    names = [n for _p, _i, n, _info, _b in plan.filaments]
+    assert "ABS Green (AFC)" in names
+    assert len({n.lower() for n in names}) == len(names) and "abs green" not in [n.lower() for n in names]
+    core.apply_plan(prusa, plan, log=lambda m: None)
+    assert "max_fan_speed = 7" in own.read_text(encoding="utf-8")
+    # The next sync replaces its own presets and still keeps yours
+    again = core.make_plan(prusa, tools, name_format=fmt, log=lambda m: None)
+    assert [n for _p, _i, n, _info, _b in again.filaments] == names and not again.stale

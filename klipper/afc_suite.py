@@ -1228,14 +1228,23 @@ class AFCSuite:
             return  # resumed, or module started mid-print
         filename = status.get("filename")
         if filename and self.print_check:
-            self._check_file(filename, self.print_check_action)
+            self._check_file(filename, self.print_check_action, starting=True)
 
-    def _check_file(self, filename, action, gcmd=None):
+    def _still_printing(self, filename):
+        try:
+            status = self.print_stats.get_status(self.reactor.monotonic())
+        except Exception:
+            return False
+        return status.get("state") in ("printing", "paused") and status.get("filename") == filename
+
+    def _check_file(self, filename, action, starting=False):
         def done(result, error):
+            if starting and not self._still_printing(filename):
+                return  # cancelled before Moonraker answered: nothing left to pause
             if error or not isinstance(result, dict):
                 self._info("Print check skipped: no metadata for %s (%s)" % (filename, error))
                 return
-            self._evaluate_check(filename, result, action)
+            self._evaluate_check(filename, result, action, starting)
         self.moonraker.request("GET", "/server/files/metadata",
                                query={"filename": filename}, callback=done)
 
@@ -1291,12 +1300,28 @@ class AFCSuite:
                                    (" (plus %.0f g on backup lanes)" % extra) if chain else ""))
         return problems, notes, used
 
-    def _evaluate_check(self, filename, meta, action):
+    @staticmethod
+    def _used_tools(meta):
+        """Tool numbers the file uses, from newer Moonraker versions. [] if it doesn't say."""
+        tools = meta.get("referenced_tools")
+        if not isinstance(tools, (list, tuple)):
+            return []
+        return sorted({int(t) for t in tools if str(t).isdigit()})
+
+    def _evaluate_check(self, filename, meta, action, starting=False):
         weights = meta.get("filament_weights")
-        if not weights and meta.get("filament_weight_total"):
-            weights = [meta.get("filament_weight_total")]
+        tools = self._used_tools(meta)
+        total = meta.get("filament_weight_total")
+        if not weights and total and len(tools) <= 1:
+            # Only the total is known: it belongs to the one tool that is used.
+            weights = [0] * (tools[0] if tools else 0) + [total]
         problems, notes, used = self.evaluate_requirements(weights)
-        self.print_tools = used
+        if not weights and len(tools) > 1:
+            used = {"T%d" % t for t in tools}
+            notes.append("%s doesn't say how much filament each tool needs, so that isn't checked."
+                         % filename)
+        if starting:   # checking some other file by hand says nothing about the print that's running
+            self.print_tools = used
         for note in notes:
             self._info(note)
         if not problems:
